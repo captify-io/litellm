@@ -96,15 +96,15 @@ class RecursiveCharacterTextSplitter:
         current_length = 0
 
         for split in splits:
-            split_len: Final = len(split)
+            split_len = len(split)
             if current_chunk and current_length + split_len + sep_len > self.chunk_size:
                 chunk_text = separator.join(current_chunk).strip()
                 if chunk_text:
                     chunks.append(chunk_text)
 
-                overlap_limit: Final = min(self.chunk_overlap, self.chunk_size - split_len - sep_len)
+                overlap_limit = min(self.chunk_overlap, self.chunk_size - split_len - sep_len)
                 while current_chunk and (current_length > overlap_limit or overlap_limit == 0):
-                    removed: Final = current_chunk.popleft()
+                    removed = current_chunk.popleft()
                     current_length -= len(removed) + (sep_len if current_chunk else 0)
 
             current_length += split_len + (sep_len if current_chunk else 0)
