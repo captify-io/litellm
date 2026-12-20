@@ -220,11 +220,29 @@ def test_every_sharded_root_named_in_the_script_exists_on_disk():
     assert missing == []
 
 
-def test_the_repo_as_it_stands_has_every_shard_child_assigned():
-    findings = coverage._unassigned_shard_children(
-        coverage._invoked_test_tokens(coverage._all_scalars())
-    )
-    assert [f.subject for f in findings] == []
+def test_only_the_unit_matrix_can_claim_a_shard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    workflows: Final = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    gitlab: Final = tmp_path / ".gitlab-ci.yml"
+    monkeypatch.setattr(coverage, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(coverage, "WORKFLOW_DIR", workflows)
+    monkeypatch.setattr(coverage, "GITLAB_CONFIG", gitlab)
+    monkeypatch.setattr(coverage, "CIRCLECI_CONFIG", tmp_path / "circleci.yml")
+    child: Final = "tests/unit/omitted"
+    (tmp_path / child).mkdir(parents=True)
+    (tmp_path / child / "test_case.py").touch()
+    gitlab.write_text(f"test:\n  script: pytest {child}\n")
+    workflow: Final = workflows / "test-unit.yml"
+    matrix: Final = "jobs:\n  unit:\n    strategy:\n      matrix:\n        include:\n          - test-path: "
+    workflow.write_text(matrix + "tests/unit/other\n")
+
+    assert child in coverage._invoked_test_tokens(coverage._all_scalars())
+    assert coverage._check_shards() == 1
+    assert child in capsys.readouterr().out
+    workflow.write_text(matrix + child + "\n")
+    assert coverage._check_shards() == 0
 
 
 def test_shards_are_credited_only_from_explicit_test_paths() -> None:

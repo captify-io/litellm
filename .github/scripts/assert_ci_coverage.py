@@ -517,7 +517,10 @@ def _check_slices() -> int:
 
 
 def _check_shards() -> int:
-    findings = _unassigned_shard_children(_invoked_test_tokens(_all_scalars()))
+    workflow: Final = yaml.safe_load((WORKFLOW_DIR / "test-unit.yml").read_text(encoding="utf-8"))
+    shards: Final = workflow["jobs"]["unit"]["strategy"]["matrix"]["include"]
+    paths: Final = (Scalar(key="test-path", value=shard["test-path"]) for shard in shards)
+    findings: Final = _unassigned_shard_children(_invoked_test_tokens(paths), repo_root=REPO_ROOT)
     if findings:
         _report(
             "test directories and files that no shard claims",
@@ -527,7 +530,7 @@ def _check_shards() -> int:
         )
         return 1
 
-    counted = sum(len(_shard_children(root)) for root in SHARDED_ROOTS if (REPO_ROOT / root).is_dir())
+    counted = sum(len(_shard_children(root, REPO_ROOT)) for root in SHARDED_ROOTS if (REPO_ROOT / root).is_dir())
     _write(f"OK: all {counted} test children across {len(SHARDED_ROOTS)} sharded trees are assigned to a shard.")
     return 0
 
