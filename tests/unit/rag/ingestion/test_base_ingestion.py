@@ -17,6 +17,24 @@ _STORED_CREDENTIAL: Final = CredentialItem(
 )
 
 
+@pytest.mark.parametrize(
+    ("text", "overlap", "expected"),
+    [
+        ("aaaaaaaa bbbbbb", 0, ["aaaaaaaa", "bbbbbb"]),
+        ("abcdefgh\n\nbbbbbb\n\ncc", 0, ["abcdefgh", "bbbbbb\n\ncc"]),
+        ("abcd ef gh ijklmn", 6, ["abcd ef gh", "gh ijklmn"]),
+        ("abcd ef gh ijkl", 5, ["abcd ef gh", "ef gh ijkl"]),
+        ("0123456789abcdef", 0, ["0123456789", "abcdef"]),
+    ],
+)
+def test_chunk_keeps_only_the_overlap_that_fits(text: str, overlap: int, expected: list[str]) -> None:
+    ingestion: Final = GeminiRAGIngestion(
+        ingest_options={"chunking_strategy": {"chunk_size": 10, "chunk_overlap": overlap}}
+    )
+
+    assert ingestion.chunk(text=text, file_content=None, ocr_was_used=False) == expected
+
+
 def _vector_store_options(litellm_credential_name: object) -> dict[str, object]:
     return {
         "custom_llm_provider": "gemini",

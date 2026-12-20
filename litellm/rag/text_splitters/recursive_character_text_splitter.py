@@ -92,25 +92,23 @@ class RecursiveCharacterTextSplitter:
         """Merge splits into chunks respecting chunk_size and chunk_overlap."""
         chunks: Final[list[str]] = []
         current_chunk: Final[deque[str]] = deque()
+        sep_len: Final = len(separator)
         current_length = 0
 
         for split in splits:
-            split_len = len(split)
-            sep_len = len(separator) if current_chunk else 0
+            split_len: Final = len(split)
+            if current_chunk and current_length + split_len + sep_len > self.chunk_size:
+                chunk_text = separator.join(current_chunk).strip()
+                if chunk_text:
+                    chunks.append(chunk_text)
 
-            if current_length + split_len + sep_len > self.chunk_size:
-                if current_chunk:
-                    chunk_text = separator.join(current_chunk).strip()
-                    if chunk_text:
-                        chunks.append(chunk_text)
+                overlap_limit: Final = min(self.chunk_overlap, self.chunk_size - split_len - sep_len)
+                while current_chunk and (current_length > overlap_limit or overlap_limit == 0):
+                    removed: Final = current_chunk.popleft()
+                    current_length -= len(removed) + (sep_len if current_chunk else 0)
 
-                    # Handle overlap
-                    while current_length > self.chunk_overlap and len(current_chunk) > 1:
-                        removed = current_chunk.popleft()
-                        current_length -= len(removed) + len(separator)
-
+            current_length += split_len + (sep_len if current_chunk else 0)
             current_chunk.append(split)
-            current_length += split_len + sep_len
 
         # Add remaining
         if current_chunk:
