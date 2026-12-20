@@ -10,13 +10,13 @@ import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
-from types import MappingProxyType
 from typing import Final
 
 import yaml
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
+GITLAB_CONFIG = REPO_ROOT / ".gitlab-ci.yml"
 CIRCLECI_CONFIG = REPO_ROOT / ".circleci" / "config.yml"
 ALLOWLIST_FILE = REPO_ROOT / ".github" / "ci-coverage-allowlist.yml"
 TESTS_ROOT = REPO_ROOT / "tests"
@@ -116,7 +116,8 @@ def _scalars(node: object, key: str) -> tuple[Scalar, ...]:
 def _config_files() -> tuple[pathlib.Path, ...]:
     workflows = tuple(sorted(path for path in WORKFLOW_DIR.iterdir() if path.suffix in (".yml", ".yaml")))
     circleci = (CIRCLECI_CONFIG,) if CIRCLECI_CONFIG.is_file() else ()
-    return workflows + circleci
+    gitlab = (GITLAB_CONFIG,) if GITLAB_CONFIG.is_file() else ()
+    return workflows + circleci + gitlab
 
 
 def _all_scalars() -> tuple[Scalar, ...]:
@@ -568,11 +569,11 @@ def _integration_ownership(repo_root: pathlib.Path = REPO_ROOT) -> tuple[frozens
     github_files: Final = _integration_github_files(runner)
     integration_root: Final = repo_root / "tests/integration"
     paths: Final = frozenset(
-        str(path.relative_to(repo_root))
+        path.relative_to(repo_root).as_posix()
         for folders in groups.values()
         for folder in folders
         for path in (integration_root / folder).rglob("test_*.py")
-        if str(path.relative_to(repo_root)) not in github_files
+        if path.relative_to(repo_root).as_posix() not in github_files
     )
     browser_manifest: Final = repo_root / "tests/e2e/ui/tests/integrationCritical/expected.json"
     browser_nodes: Final = json.loads(browser_manifest.read_text()) if browser_manifest.exists() else ()
