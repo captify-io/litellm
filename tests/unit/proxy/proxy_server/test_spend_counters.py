@@ -1333,7 +1333,8 @@ async def test_ensure_spend_counter_initialized_warm_skips_reseed_and_source(
 async def test_ensure_spend_counter_initialized_cold_seeds_from_source_cache(
     monkeypatch,
 ):
-    fake_cache = _make_spend_counter_cache(redis_get_value=None, redis_increment_value=7.0)
+    fake_cache = _make_spend_counter_cache(redis_get_value=None)
+    fake_cache.redis_cache.async_set_max.return_value = 7.0
     fake_user_cache = _make_user_api_key_cache(get_value={"spend": 7.0})
     monkeypatch.setattr(ps, "spend_counter_cache", fake_cache)
     monkeypatch.setattr(ps, "user_api_key_cache", fake_user_cache)
@@ -1345,16 +1346,10 @@ async def test_ensure_spend_counter_initialized_cold_seeds_from_source_cache(
         source_cache_key="u",
     )
 
-    observed = {
-        "source_cache_called": fake_user_cache.async_get_cache.called,
-        "seed_increment_called": fake_cache.redis_cache.async_increment.called,
-        "warm_check_done": fake_cache.redis_cache.async_get_cache.called,
-    }
-    assert normalize(observed) == {
-        "source_cache_called": True,
-        "seed_increment_called": True,
-        "warm_check_done": True,
-    }
+    fake_cache.redis_cache.async_get_cache.assert_awaited_once()
+    fake_user_cache.async_get_cache.assert_awaited_once_with(key="u")
+    fake_cache.redis_cache.async_set_max.assert_awaited_once_with(key="spend:user:u", value=7.0)
+    fake_cache.redis_cache.async_increment.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------
