@@ -1330,26 +1330,30 @@ async def test_ensure_spend_counter_initialized_warm_skips_reseed_and_source(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("concurrent_spend", "expected"), ((None, 7.0), (9.0, 9.0)))
 async def test_ensure_spend_counter_initialized_cold_seeds_from_source_cache(
-    monkeypatch,
-):
-    fake_cache = _make_spend_counter_cache(redis_get_value=None)
-    fake_cache.redis_cache.async_set_max.return_value = 7.0
-    fake_user_cache = _make_user_api_key_cache(get_value={"spend": 7.0})
-    monkeypatch.setattr(ps, "spend_counter_cache", fake_cache)
-    monkeypatch.setattr(ps, "user_api_key_cache", fake_user_cache)
+    monkeypatch: pytest.MonkeyPatch, concurrent_spend: float | None, expected: float
+) -> None:
+    redis: Final = FakeAsyncRedis()
+
+    async def write_during_source_read() -> None:
+        if concurrent_spend is not None:
+            await redis.set("spend:user:u", concurrent_spend)
+
+    counters: Final = UserApiKeyCache(in_memory_cache=InMemoryCache(), redis_cache=_RedisCacheOnClient(redis))
+    source: Final = UserApiKeyCache(in_memory_cache=_RunsOnKeyRead(write_during_source_read))
+    await source.async_set_cache(key="u", value={"spend": 7.0})
+    monkeypatch.setattr(ps, "spend_counter_cache", counters)
+    monkeypatch.setattr(ps, "user_api_key_cache", source)
     monkeypatch.setattr(ps, "prisma_client", None)
-    monkeypatch.setattr(ps.SpendCounterReseed, "coalesced", AsyncMock(return_value=None))
 
     await ps._ensure_spend_counter_initialized(
         counter_key="spend:user:u",
         source_cache_key="u",
     )
 
-    fake_cache.redis_cache.async_get_cache.assert_awaited_once()
-    fake_user_cache.async_get_cache.assert_awaited_once_with(key="u")
-    fake_cache.redis_cache.async_set_max.assert_awaited_once_with(key="spend:user:u", value=7.0)
-    fake_cache.redis_cache.async_increment.assert_not_awaited()
+    stored: Final = await redis.get("spend:user:u")
+    assert stored is not None and float(stored) == expected
 
 
 # ---------------------------------------------------------------------------
