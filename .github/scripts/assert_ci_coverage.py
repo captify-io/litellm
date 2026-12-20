@@ -113,11 +113,12 @@ def _scalars(node: object, key: str) -> tuple[Scalar, ...]:
     return ()
 
 
+def _github_workflows() -> tuple[pathlib.Path, ...]:
+    return tuple(sorted(path for path in WORKFLOW_DIR.iterdir() if path.suffix in (".yml", ".yaml")))
+
+
 def _config_files() -> tuple[pathlib.Path, ...]:
-    workflows = tuple(sorted(path for path in WORKFLOW_DIR.iterdir() if path.suffix in (".yml", ".yaml")))
-    circleci = (CIRCLECI_CONFIG,) if CIRCLECI_CONFIG.is_file() else ()
-    gitlab = (GITLAB_CONFIG,) if GITLAB_CONFIG.is_file() else ()
-    return workflows + circleci + gitlab
+    return _github_workflows() + tuple(path for path in (CIRCLECI_CONFIG, GITLAB_CONFIG) if path.is_file())
 
 
 def _all_scalars() -> tuple[Scalar, ...]:
@@ -359,8 +360,7 @@ def _workflow_named_tokens() -> frozenset[str]:
     """
     return _invoked_test_tokens(
         scalar
-        for path in _config_files()
-        if path != CIRCLECI_CONFIG
+        for path in _github_workflows()
         for scalar in _scalars(yaml.safe_load(path.read_text(encoding="utf-8")), path.name)
     )
 

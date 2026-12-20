@@ -450,7 +450,13 @@ def test_a_workflow_does_not_credit_a_file_it_never_names(
     )
     monkeypatch.setattr(coverage, "WORKFLOW_DIR", workflows)
     monkeypatch.setattr(coverage, "CIRCLECI_CONFIG", tmp_path / "circleci.yml")
+    gitlab: Final = tmp_path / ".gitlab-ci.yml"
+    gitlab.write_text("delivery:\n  script:\n    - python3 -m unittest discover -s tests/credential_delivery\n")
+    monkeypatch.setattr(coverage, "GITLAB_CONFIG", gitlab)
 
+    assert coverage._invoked_test_tokens(coverage._all_scalars()) == frozenset(
+        {"tests/local_testing/test_selected.py", "tests/credential_delivery"}
+    )
     named: Final = coverage._workflow_named_tokens()
     assert named == frozenset({"tests/local_testing/test_selected.py"})
     assert not any(
